@@ -434,8 +434,12 @@ void loop() {
   }
 
   // ── Signal lost → auto ────────────────────────────────────
-  if (!gotPacket || millis() - lastPacket > LORA_TIMEOUT_MS) {
-    manualMode = false;
+    if (!gotPacket || millis() - lastPacket > LORA_TIMEOUT_MS) {
+    stopMotors();
+    myServo.write(SERVO_CENTRE);
+    objectNear = false;
+    avoidState = AVOID_IDLE;
+    return;
   }
 
   // ── MANUAL ────────────────────────────────────────────────

@@ -5,17 +5,17 @@
 ### LoRa SX1278
 | LoRa Pin | ESP32 GPIO | Notes |
 |---|---|---|
-| VCC | 3.3V | NOT 5V — damages module |
+| VCC | 3.3V | Do not connect to 5V — module will be damaged |
 | GND | GND | |
 | SCK | 18 | |
 | MOSI | 23 | |
 | MISO | 19 | |
-| NSS/CS | 5 | |
+| NSS | 5 | |
 | RST | 15 | |
 | DIO0 | 2 | |
 
 ### Joystick Module
-| Joystick | ESP32 GPIO |
+| Joystick Pin | ESP32 GPIO |
 |---|---|
 | VCC | 3.3V |
 | GND | GND |
@@ -30,76 +30,82 @@
 ### LoRa SX1278
 | LoRa Pin | ESP32 GPIO | Notes |
 |---|---|---|
-| VCC | 3.3V | NOT 5V |
+| VCC | 3.3V | Do not connect to 5V |
 | GND | GND | |
 | SCK | 18 | |
 | MOSI | 23 | |
 | MISO | 19 | |
-| NSS/CS | 5 | |
+| NSS | 5 | |
 | RST | 15 | |
 | DIO0 | 2 | |
 
 ### L298N Motor Driver
-| L298N | ESP32 GPIO | Notes |
+| L298N Pin | Connection | Notes |
 |---|---|---|
-| IN1 | 27 | Left motor dir A |
-| IN2 | 26 | Left motor dir B |
-| IN3 | 25 | Right motor dir A |
-| IN4 | 33 | Right motor dir B |
-| ENA | 14 | Left motor PWM — remove jumper |
-| ENB | 32 | Right motor PWM — remove jumper |
-| 12V | Battery + | 7.4V LiPo |
-| GND | Battery - + ESP32 GND | Common ground |
-| 5V out | ESP32 VIN | Powers ESP32 |
+| IN1 | ESP32 GPIO27 | Left motor direction |
+| IN2 | ESP32 GPIO26 | Left motor direction |
+| IN3 | ESP32 GPIO25 | Right motor direction |
+| IN4 | ESP32 GPIO33 | Right motor direction |
+| ENA | ESP32 GPIO14 | Left motor PWM |
+| ENB | ESP32 GPIO32 | Right motor PWM |
+| 12V | Battery positive | 7.4V LiPo |
+| GND | Battery negative and ESP32 GND | Common ground required |
+| 5V out | ESP32 VIN | Powers the ESP32 from motor battery |
 
-### IR Sensor Array (5-channel)
+### IR Sensor Array
 | Sensor | GPIO | Status |
 |---|---|---|
-| S1 | 34 | NOT USED — hardware defect |
-| S2 | 35 | NOT USED — hardware defect |
-| S3 | 4 | LEFT ✅ |
-| S4 | 22 | CENTRE ✅ |
-| S5 | 13 | RIGHT ✅ |
+| S1 | 34 | Not used — hardware defect |
+| S2 | 35 | Not used — hardware defect |
+| S3 | 4 | Left sensor — active |
+| S4 | 22 | Center sensor — active |
+| S5 | 13 | Right sensor — active |
 | VCC | 5V | |
 | GND | GND | |
 
-> BLACK tape = LOW = 0 | WHITE floor = HIGH = 1
+### HC-SR04 Ultrasonic Sensor
+Mounted on top of the SG90 servo. The servo rotates to scan left and right during obstacle detection.
 
-### HC-SR04 Ultrasonic (mounted ON servo)
-| HC-SR04 | ESP32 GPIO | Notes |
+| HC-SR04 Pin | ESP32 GPIO | Notes |
 |---|---|---|
 | VCC | 5V | |
 | GND | GND | |
-| TRIG | 16 (RX2) | OUTPUT |
-| ECHO | 17 (TX2) | INPUT — use voltage divider |
+| TRIG | 16 | Output pin |
+| ECHO | 17 | Input — must use voltage divider |
 
-#### Voltage Divider for ECHO (5V → 3.3V)
+#### Voltage Divider for ECHO Pin (5V to 3.3V)
+
+The HC-SR04 ECHO pin outputs 5V which will damage the ESP32 GPIO. Use a resistor divider:
+
 ```
-HC-SR04 ECHO ──[1kΩ]──┬── ESP32 GPIO17
-                       |
-                     [2kΩ]
-                       |
-                      GND
+HC-SR04 ECHO ---[1k ohm]---+--- ESP32 GPIO17
+                            |
+                         [2k ohm]
+                            |
+                           GND
 ```
 
-### Servo SG90
-| Servo | GPIO | Notes |
+### SG90 Servo Motor
+| Servo Pin | Connection | Notes |
 |---|---|---|
-| Signal | 21 | PWM |
-| VCC | 5V | |
+| Signal | ESP32 GPIO21 | PWM output |
+| VCC | 5V | From L298N 5V output |
 | GND | GND | |
 
-> Servo positions: LEFT=140°  CENTRE=90°  RIGHT=40°
-> Ultrasonic sits on top of servo — rotates to scan during obstacle avoidance
+Servo angle positions used in code:
+- LEFT = 140 degrees
+- CENTER = 90 degrees
+- RIGHT = 40 degrees
 
 ---
 
 ## Power Summary
-| Component | Source |
+
+| Component | Power Source |
 |---|---|
-| Transmitter ESP32 | USB or 3.7V LiPo → VIN |
-| Receiver ESP32 | L298N 5V output |
-| Motors | 7.4V 2S LiPo → L298N 12V pin |
-| IR sensors | 5V from L298N |
-| Servo | 5V from L298N |
-| LoRa modules | 3.3V from ESP32 |
+| Transmitter ESP32 | USB cable or 3.7V LiPo via VIN pin |
+| Receiver ESP32 | L298N 5V output pin or USB powerbank |
+| DC Motors | 7.4V 2S LiPo connected to L298N 12V and GND |
+| IR Sensor Array | 5V from L298N |
+| SG90 Servo | 5V from L298N |
+| LoRa modules (both) | 3.3V from ESP32 |

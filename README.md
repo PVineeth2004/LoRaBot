@@ -1,18 +1,17 @@
-# LoRaBot 🤖
+# LoRaBot
 
-Dual-mode ESP32 robot controlled over LoRa (433MHz).  
-Switch between **Manual** (joystick) and **Autonomous** (line following + obstacle avoidance) with a single button press.
+A dual-mode ESP32 robot controlled over LoRa (433MHz). Supports manual joystick control and autonomous line following with obstacle avoidance. Mode is toggled by pressing the joystick button on the transmitter.
 
 ---
 
 ## Features
 
-- 📡 **LoRa SX1278** — long range wireless (200–500m open field)
-- 🎮 **Manual mode** — real-time joystick differential drive
-- 🤖 **Autonomous mode** — IR line following + servo-scan obstacle avoidance
-- 🔄 **Mode switching** — press joystick button to toggle
-- 🛑 **Safety watchdog** — motors stop if LoRa signal lost >2 seconds
-- ⚡ **Strict line following** — robot won't move unless black tape detected
+- Long range wireless control via LoRa SX1278 at 433MHz
+- Manual mode — real-time joystick differential drive over LoRa
+- Autonomous mode — IR line following with servo-scan obstacle avoidance
+- Mode switching — press joystick button to toggle between modes
+- Safety watchdog — motors stop automatically if LoRa signal is lost for more than 2 seconds
+- Strict line following — robot does not move unless black tape is detected under sensors
 
 ---
 
@@ -22,27 +21,28 @@ Switch between **Manual** (joystick) and **Autonomous** (line following + obstac
 | Component | Details |
 |---|---|
 | MCU | ESP32 Dev Module |
-| LoRa | SX1278 433MHz + antenna |
-| Joystick | Dual axis + push button |
-| Power | USB or 3.7V LiPo |
+| LoRa | SX1278 433MHz with antenna |
+| Joystick | Dual axis with push button |
+| Power | USB or 3.7V LiPo via VIN |
 
-### Receiver (Robot)
+### Receiver
 | Component | Details |
 |---|---|
 | MCU | ESP32 Dev Module |
-| LoRa | SX1278 433MHz + antenna |
+| LoRa | SX1278 433MHz with antenna |
 | Motor Driver | L298N |
 | Motors | 2x DC gear motors |
-| IR Array | 5-channel (S3, S4, S5 used) |
-| Ultrasonic | HC-SR04 (mounted on servo) |
+| IR Array | 5-channel digital (S3, S4, S5 used) |
+| Ultrasonic | HC-SR04 mounted on servo |
 | Servo | SG90 |
-| Power | 7.4V 2S LiPo (motors) + 5V ESP32 |
+| Chassis | 4WD car chassis |
+| Power | 7.4V 2S LiPo for motors, 5V for ESP32 |
 
 ---
 
-## Libraries
+## Libraries Required
 
-Install via Arduino IDE → Tools → Manage Libraries:
+Install via Arduino IDE — Tools — Manage Libraries:
 
 | Library | Author |
 |---|---|
@@ -53,7 +53,7 @@ Install via Arduino IDE → Tools → Manage Libraries:
 
 ## LoRa Configuration
 
-Both TX and RX must match:
+Both transmitter and receiver must use identical settings:
 
 | Parameter | Value |
 |---|---|
@@ -67,46 +67,44 @@ Both TX and RX must match:
 
 ---
 
-## How to Use
+## Upload Instructions
 
-1. Upload `transmitter/transmitter.ino` → Transmitter ESP32
-2. Upload `receiver/receiver.ino` → Receiver ESP32
-3. Power both boards
-4. Place robot on black tape track
-5. Press joystick button → toggle MANUAL / AUTONOMOUS
-
-### Mode Behaviour
-| Mode | Behaviour |
-|---|---|
-| MANUAL | Joystick controls robot via LoRa |
-| AUTO | Follows black tape, avoids obstacles with servo scan |
+1. Install ESP32 board support in Arduino IDE
+2. Install required libraries listed above
+3. Upload transmitter/transmitter.ino to the transmitter ESP32
+4. Upload receiver/receiver.ino to the receiver ESP32
+5. Power both boards
+6. Place robot on black tape track
+7. Press joystick button to switch between MANUAL and AUTONOMOUS
 
 ---
 
 ## Packet Format
 
-Transmitter sends CSV every 80ms:
+Transmitter sends a CSV string every 80ms:
+
 ```
-"X,Y,MODE"
-X    = -1000 to +1000  (joystick left/right)
-Y    = -1000 to +1000  (joystick forward/back)
-MODE = 1 (AUTO) or 0 (MANUAL)
+X,Y,MODE
 ```
+
+- X = joystick left/right, range -1000 to +1000
+- Y = joystick forward/back, range -1000 to +1000
+- MODE = 1 for autonomous, 0 for manual
 
 ---
 
 ## Tuning
 
-Edit in `receiver/receiver.ino`:
+These values in receiver.ino can be adjusted for your hardware:
 
 ```cpp
-#define LEFT_BIAS     15   // increase if left motor faster
-#define RIGHT_BOOST   40   // increase if right motor weaker
-#define BASE_SPEED    85   // straight line speed
-#define SOFT_OUTER   105   // fast wheel on gentle curve
-#define SOFT_INNER    45   // slow wheel on gentle curve
-#define OBSTACLE_DIST 20   // cm to trigger avoidance
-#define CLEAR_DIST    28   // cm to consider side clear
+#define LEFT_BIAS     15   // increase if left motor runs faster than right
+#define RIGHT_BOOST   40   // increase if right motor is weaker
+#define BASE_SPEED    85   // straight line speed in autonomous mode
+#define SOFT_OUTER   105   // faster wheel speed on gentle curves
+#define SOFT_INNER    45   // slower wheel speed on gentle curves
+#define OBSTACLE_DIST 20   // distance in cm to trigger obstacle avoidance
+#define CLEAR_DIST    28   // distance in cm to consider a side clear
 ```
 
 ---
@@ -129,19 +127,7 @@ LoRaBot/
 
 ---
 
-## Push to GitHub
-
-```bash
-git init
-git add .
-git commit -m "LoRaBot — manual + autonomous mode with LoRa, IR, ultrasonic"
-git remote add origin https://github.com/YOURUSERNAME/LoRaBot.git
-git branch -M main
-git push -u origin main
-```
-
----
-
 ## Team
 
-Built as part of ECE group project — Amrita University.
+Built as part of ECE group project at Amrita University.
+Supervised by Dr. Vishnu.
