@@ -3,6 +3,19 @@
 #include <SPI.h>
 #include <LoRa.h>
 
+// ═════════════════════════════════════════════════════════════
+//  EXPERIMENT CONFIGURATION  — set these per run, log the values
+// ═════════════════════════════════════════════════════════════
+//  FAILSAFE_AUTO       1 = on link loss, continue autonomously (fail-operational)
+//                      0 = on link loss, stop motors (fail-stop)
+//  MANUAL_MODE_VALUE   packet mode field value that means MANUAL
+//                      0 -> boots MANUAL   | 1 -> boots AUTONOMOUS
+//  REQUIRE_FIRST_PKT   1 = stay stopped until the first valid frame ever arrives
+//                      0 = run autonomously from power-on with no transmitter
+#define FAILSAFE_AUTO        1
+#define MANUAL_MODE_VALUE    1
+#define REQUIRE_FIRST_PKT    1
+
 // ── IR Sensors ────────────────────────────────────────────────
 #define S3    4    // LEFT
 #define S4   22    // CENTRE
@@ -94,6 +107,10 @@ int           joyY               = 0;
 unsigned long lastPacket         = 0;
 bool          gotPacket          = false;
 bool          manualMode         = false;
+
+// ── Link-loss instrumentation ─────────────────────────────────
+bool          linkWasDown        = false;
+unsigned long linkLostAt         = 0;
 
 // ═════════════════════════════════════════════════════════════
 //  MOTORS
@@ -278,7 +295,9 @@ bool runAvoidance(long frontDist) {
         rightScanDist      = 999;
         avoidCooldown      = true;
         avoidCooldownTimer = millis();
-        Serial.println(found ? "[AVOID] Line found!" : "[AVOID] Timeout — resuming");
+        Serial.printf("[AVOID] %s  reacquire_ms=%lu\n",
+                      found ? "Line found" : "Timeout",
+                      millis() - avoidTimer);
         return true;
       }
       break;
@@ -311,7 +330,7 @@ bool runAvoidance(long frontDist) {
 
 // ═════════════════════════════════════════════════════════════
 //  LINE FOLLOWER
-//  BLACK=0=LOW S3=LEFT S4=CENTER S5=RIGHT
+//  BLACK=0=LOW   S3=LEFT  S4=CENTRE  S5=RIGHT
 //  S4 detected → straight (priority)
 // ═════════════════════════════════════════════════════════════
 void runLineFollower() {
@@ -328,7 +347,7 @@ void runLineFollower() {
     return;
   }
 
-  // Center on tape → straight
+  // Centre on tape → straight
   if (s4 == 1) {
     setMotor(true,  BASE_SPEED);
     setMotor(false, BASE_SPEED);
@@ -336,19 +355,19 @@ void runLineFollower() {
     return;
   }
 
-  // Only left → correct right
+  // Only S3 (left) sees tape → steer LEFT (left wheel slower)
   if (s3 == 1 && s5 == 0) {
     setMotor(true,  SOFT_INNER);
     setMotor(false, SOFT_OUTER);
-    Serial.println("CORRECT RIGHT");
+    Serial.println("CORRECT LEFT");
     return;
   }
 
-  // Only right → correct left
+  // Only S5 (right) sees tape → steer RIGHT (right wheel slower)
   if (s5 == 1 && s3 == 0) {
     setMotor(true,  SOFT_OUTER);
     setMotor(false, SOFT_INNER);
-    Serial.println("CORRECT LEFT");
+    Serial.println("CORRECT RIGHT");
     return;
   }
 
@@ -401,6 +420,8 @@ void setup() {
   LoRa.enableCrc();
 
   Serial.println("=== LoRaBot RECEIVER READY ===");
+  Serial.printf("[CFG] FAILSAFE_AUTO=%d  MANUAL_MODE_VALUE=%d  REQUIRE_FIRST_PKT=%d\n",
+                FAILSAFE_AUTO, MANUAL_MODE_VALUE, REQUIRE_FIRST_PKT);
   Serial.println("Waiting for transmitter...");
   delay(3000);
 }
@@ -422,24 +443,49 @@ void loop() {
       joyX       = incoming.substring(0, c1).toInt();
       joyY       = incoming.substring(c1 + 1, c2).toInt();
       int mode   = incoming.substring(c2 + 1).toInt();
-      // ── FIXED: 1=AUTO 0=MANUAL ────────────────────────────
-      manualMode = (mode == 0);
+      manualMode = (mode == MANUAL_MODE_VALUE);
       lastPacket = millis();
       gotPacket  = true;
-      Serial.printf("[RX] X:%d Y:%d MODE:%s RSSI:%d\n",
+      Serial.printf("[RX] X:%d Y:%d MODE:%s RSSI:%d SNR:%.1f LEN:%d\n",
                     joyX, joyY,
                     manualMode ? "MANUAL" : "AUTO",
-                    LoRa.packetRssi());
+                    LoRa.packetRssi(), LoRa.packetSnr(), packetSize);
     }
   }
 
-  // ── Signal lost → auto ────────────────────────────────────
-    if (!gotPacket || millis() - lastPacket > LORA_TIMEOUT_MS) {
-    stopMotors();
+  // ── Link state evaluation ─────────────────────────────────
+  bool linkDown = (!gotPacket || millis() - lastPacket > LORA_TIMEOUT_MS);
+
+  if (linkDown && !linkWasDown) {
+    linkWasDown = true;
+    linkLostAt  = millis();
+    Serial.printf("[LINKLOST] detect_ms_after_last_frame=%lu policy=%s\n",
+                  gotPacket ? (linkLostAt - lastPacket) : 0UL,
+                  FAILSAFE_AUTO ? "FAIL_OPERATIONAL" : "FAIL_STOP");
+  }
+  if (!linkDown && linkWasDown) {
+    linkWasDown = false;
+    Serial.printf("[LINKOK] outage_ms=%lu\n", millis() - linkLostAt);
+  }
+
+  if (linkDown) {
+#if FAILSAFE_AUTO
+  #if REQUIRE_FIRST_PKT
+    if (!gotPacket) {
+      stopMotors();
+      myServo.write(SERVO_CENTRE);
+      return;
+    }
+  #endif
+    manualMode = false;          // hand over to autonomous patrol
+#else
+    stopMotors();                // fail-stop
+    objectNear    = false;
+    avoidState    = AVOID_IDLE;
+    avoidCooldown = false;
     myServo.write(SERVO_CENTRE);
-    objectNear = false;
-    avoidState = AVOID_IDLE;
     return;
+#endif
   }
 
   // ── MANUAL ────────────────────────────────────────────────

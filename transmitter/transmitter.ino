@@ -24,10 +24,18 @@
 #define TX_INTERVAL   80
 #define DEBOUNCE_MS  250
 
-bool          autoMode     = false;
-bool          lastBtnState = HIGH;
-unsigned long lastDebounce = 0;
-unsigned long lastTx       = 0;
+// Mode field encoding — MUST match MANUAL_MODE_VALUE in receiver.ino
+//   0 = AUTONOMOUS   1 = MANUAL
+// Boots with manualRequested = false, so the robot starts AUTONOMOUS
+// and the joystick button claims manual authority.
+#define MODE_MANUAL  1
+#define MODE_AUTO    0
+
+bool          manualRequested = false;
+bool          lastBtnState    = HIGH;
+unsigned long lastDebounce    = 0;
+unsigned long lastTx          = 0;
+unsigned long txCount         = 0;
 
 int applyDeadzone(int raw) {
   int delta    = raw - JOY_CENTER;
@@ -59,7 +67,9 @@ void setup() {
   LoRa.enableCrc();
 
   Serial.println("=== LoRaBot TRANSMITTER ===");
-  Serial.println("[OK] Ready — press joystick SW to toggle MANUAL/AUTO");
+  Serial.printf("[CFG] SF%d BW%dkHz CR4/%d PWR%ddBm  MODE_MANUAL=%d\n",
+                LORA_SF, (int)(LORA_BW / 1000), LORA_CR, LORA_TX_PWR, MODE_MANUAL);
+  Serial.println("[OK] Boots AUTONOMOUS — press joystick SW to claim MANUAL");
 }
 
 void loop() {
@@ -68,31 +78,34 @@ void loop() {
   bool btnNow = digitalRead(JOY_SW);
   if (btnNow == LOW && lastBtnState == HIGH) {
     if (now - lastDebounce > DEBOUNCE_MS) {
-      autoMode     = !autoMode;
-      lastDebounce = now;
-      Serial.println("==============================");
-      Serial.printf("  MODE → %s\n", autoMode ? "AUTONOMOUS" : "MANUAL");
-      Serial.println("==============================");
+      manualRequested = !manualRequested;
+      lastDebounce    = now;
+      Serial.printf("[MODE] -> %s\n", manualRequested ? "MANUAL" : "AUTONOMOUS");
     }
   }
   lastBtnState = btnNow;
 
   if (now - lastTx < TX_INTERVAL) return;
-  lastTx = now;
 
   int x = applyDeadzone(analogRead(JOY_VRX));
   int y = applyDeadzone(analogRead(JOY_VRY));
   if (btnNow == LOW) { x = 0; y = 0; }
 
-  // 1 = AUTO, 0 = MANUAL
   String packet = String(x) + "," +
                   String(y) + "," +
-                  String(autoMode ? 1 : 0);
+                  String(manualRequested ? MODE_MANUAL : MODE_AUTO);
 
+  unsigned long t0 = millis();
   LoRa.beginPacket();
   LoRa.print(packet);
-  LoRa.endPacket();
+  LoRa.endPacket();              // blocking — this is the air-time
+  unsigned long airtime = millis() - t0;
 
-  Serial.printf("[TX] X:%+5d  Y:%+5d  MODE:%s\n",
-                x, y, autoMode ? "AUTO  " : "MANUAL");
+  lastTx = millis();
+  txCount++;
+
+  Serial.printf("[TX] n=%lu X:%+5d Y:%+5d MODE:%s len=%d airtime_ms=%lu\n",
+                txCount, x, y,
+                manualRequested ? "MANUAL" : "AUTO",
+                packet.length(), airtime);
 }
